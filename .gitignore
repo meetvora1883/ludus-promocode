@@ -1,5 +1,6 @@
 data.json
 data.json.bak
+database/
 *.har
 .env
 node_modules/

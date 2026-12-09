@@ -136,6 +136,37 @@
     .log-info { color: #cbd5e1; }
     .msg { margin-top: 8px; font-size: 0.85rem; min-height: 18px; }
     .status-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    select {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      min-height: 40px;
+      min-width: 0;
+    }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .filters > * { flex: 1 1 180px; }
+    .load-more-wrap { text-align: center; padding-top: 10px; }
+    .skeleton {
+      position: relative;
+      overflow: hidden;
+      background: #0f172a;
+      border-radius: 6px;
+      height: 16px;
+    }
+    .skeleton::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      transform: translateX(-100%);
+      background: linear-gradient(90deg, transparent, rgba(148,163,184,0.16), transparent);
+      animation: shimmer 1.2s infinite;
+    }
+    .skeleton-lg { height: 38px; margin-bottom: 8px; }
+    .skeleton-sm { height: 14px; margin-bottom: 8px; width: 85%; }
+    @keyframes shimmer { 100% { transform: translateX(100%); } }
 
     /* Tablet (640px - 1023px) */
     @media (min-width: 640px) {
@@ -211,7 +242,10 @@
           <button onclick="addPlayer()">Add ID</button>
         </div>
         <div id="playerMsg" class="msg"></div>
-        <div id="playersList" class="list"></div>
+        <div id="playersList" class="list">
+          <div class="skeleton skeleton-lg"></div>
+          <div class="skeleton skeleton-lg"></div>
+        </div>
       </div>
 
       <div class="card">
@@ -257,9 +291,12 @@
                 <th>Action</th>
               </tr>
             </thead>
-            <tbody id="codesTableBody"></tbody>
+            <tbody id="codesTableBody">
+              <tr><td colspan="4"><div class="skeleton skeleton-lg"></div><div class="skeleton skeleton-lg"></div></td></tr>
+            </tbody>
           </table>
         </div>
+        <div id="codesLoadMore" class="load-more-wrap"></div>
       </div>
 
       <div class="card">
@@ -267,13 +304,63 @@
           <h2 style="margin: 0;">Activity Log</h2>
           <button id="copyLogsBtn" class="secondary" onclick="copyLogs()">Copy Logs</button>
         </div>
-        <div id="logsBox" class="logs"></div>
+        <div id="logsBox" class="logs">
+          <div class="skeleton skeleton-sm"></div>
+          <div class="skeleton skeleton-sm" style="width: 70%;"></div>
+          <div class="skeleton skeleton-sm" style="width: 90%;"></div>
+        </div>
+        <div id="logsLoadMore" class="load-more-wrap"></div>
       </div>
+    </div>
+
+    <div class="card" style="margin-top: 16px;">
+      <div class="row" style="justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h2 style="margin: 0;">Claim History (By Player ID / Name)</h2>
+        <span id="historyCount" class="badge b-info">Loading...</span>
+      </div>
+      <div class="filters">
+        <select id="historyPlayerFilter" onchange="resetHistoryLimit(); renderHistory();">
+          <option value="all">All Players</option>
+        </select>
+        <select id="historyStatusFilter" onchange="resetHistoryLimit(); renderHistory();">
+          <option value="all">All Statuses</option>
+          <option value="claimed">Claimed Only</option>
+          <option value="redeemed">Already Redeemed</option>
+          <option value="dead">Expired / Invalid</option>
+          <option value="ratelimit">Rate Limited</option>
+        </select>
+        <input id="historySearchInput" placeholder="Search Player ID, Name, or Code..." oninput="resetHistoryLimit(); renderHistory();" />
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Player</th>
+              <th>Promo Code</th>
+              <th>Source</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody">
+            <tr><td colspan="5"><div class="skeleton skeleton-lg"></div><div class="skeleton skeleton-lg"></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="historyLoadMore" class="load-more-wrap"></div>
     </div>
   </div>
 
   <script>
     let latestState = null;
+    let codesLimit = 20;
+    let historyLimit = 25;
+    let logsLimit = 40;
+
+    function resetHistoryLimit() { historyLimit = 25; }
+    function loadMoreCodes() { codesLimit += 20; render(); }
+    function loadMoreHistory() { historyLimit += 25; renderHistory(); }
+    function loadMoreLogs() { logsLimit += 40; renderLogs(); }
 
     function esc(s) {
       return String(s ?? "")
@@ -321,15 +408,18 @@
           .join("");
       }
 
-      // Codes table
+      // Codes table (lazy-paginated)
       const tbody = document.getElementById("codesTableBody");
+      const codesLoadMore = document.getElementById("codesLoadMore");
       const codeKeys = Object.keys(latestState.codes).sort(
         (a, b) => (latestState.codes[b].addedAt || "").localeCompare(latestState.codes[a].addedAt || "")
       );
       if (codeKeys.length === 0) {
         tbody.innerHTML = '<tr><td colspan="4" class="sub">No codes yet.</td></tr>';
+        codesLoadMore.innerHTML = "";
       } else {
-        tbody.innerHTML = codeKeys
+        const visibleCodes = codeKeys.slice(0, codesLimit);
+        tbody.innerHTML = visibleCodes
           .map((code) => {
             const c = latestState.codes[code];
             const perPlayer =
@@ -354,6 +444,10 @@
               </tr>`;
           })
           .join("");
+        codesLoadMore.innerHTML =
+          codeKeys.length > codesLimit
+            ? `<button class="secondary lazy-sentinel" data-action="codes" onclick="loadMoreCodes()">Load More (${codeKeys.length - codesLimit} remaining)</button>`
+            : "";
       }
 
       // Discord status
@@ -369,14 +463,132 @@
             : "Not configured";
       }
 
-      // Logs
+      syncPlayerFilterOptions();
+      renderHistory();
+      renderLogs();
+      observeLazySentinels();
+    }
+
+    function renderLogs() {
       const logsBox = document.getElementById("logsBox");
-      logsBox.innerHTML = (latestState.logs || [])
-        .map((l) => {
-          const t = new Date(l.time).toLocaleTimeString();
-          return `<div class="log-line log-${esc(l.level)}">[${esc(t)}] ${esc(l.message)}</div>`;
+      const logsLoadMore = document.getElementById("logsLoadMore");
+      const allLogs = latestState?.logs || [];
+      const visibleLogs = allLogs.slice(0, logsLimit);
+      logsBox.innerHTML =
+        visibleLogs.length === 0
+          ? '<div class="sub">No logs yet.</div>'
+          : visibleLogs
+              .map((l) => {
+                const t = new Date(l.time).toLocaleTimeString();
+                return `<div class="log-line log-${esc(l.level)}">[${esc(t)}] ${esc(l.message)}</div>`;
+              })
+              .join("");
+      logsLoadMore.innerHTML =
+        allLogs.length > logsLimit
+          ? `<button class="secondary" onclick="loadMoreLogs()">Load More Logs (${allLogs.length - logsLimit} remaining)</button>`
+          : "";
+    }
+
+    function syncPlayerFilterOptions() {
+      const sel = document.getElementById("historyPlayerFilter");
+      const prev = sel.value || "all";
+      const players = latestState?.players || [];
+      const opts = ['<option value="all">All Players</option>'];
+      for (const p of players) {
+        const text = p.label ? `${p.label} (${p.id})` : p.id;
+        opts.push(`<option value="${esc(p.id)}">${esc(text)}</option>`);
+      }
+      sel.innerHTML = opts.join("");
+      if (Array.from(sel.options).some((o) => o.value === prev)) {
+        sel.value = prev;
+      }
+    }
+
+    function getHistoryItems() {
+      const playerMap = new Map((latestState?.players || []).map((p) => [p.id, p.label || ""]));
+      const hist = Array.isArray(latestState?.history) ? latestState.history : [];
+      if (hist.length > 0) return hist;
+
+      // Fallback for claims recorded before history array existed
+      return Object.values(latestState?.claims || {})
+        .map((c) => ({
+          playerId: c.playerId,
+          playerName: playerMap.get(c.playerId) || "",
+          code: c.code,
+          status: c.status,
+          message: c.message,
+          source: latestState?.codes?.[c.code]?.source || "-",
+          claimedAt: c.updatedAt,
+        }))
+        .sort((a, b) => (b.claimedAt || "").localeCompare(a.claimedAt || ""));
+    }
+
+    function renderHistory() {
+      if (!latestState) return;
+      const pFilter = document.getElementById("historyPlayerFilter").value;
+      const sFilter = document.getElementById("historyStatusFilter").value;
+      const q = document.getElementById("historySearchInput").value.trim().toLowerCase();
+
+      const filtered = getHistoryItems().filter((item) => {
+        if (pFilter !== "all" && item.playerId !== pFilter) return false;
+        if (sFilter === "claimed" && item.status !== 0) return false;
+        if (sFilter === "redeemed" && item.status !== 4) return false;
+        if (sFilter === "dead" && ![1, 2, 3, 5, 6, 7, 8].includes(item.status)) return false;
+        if (sFilter === "ratelimit" && item.status !== 9) return false;
+        if (q) {
+          const hay = `${item.playerId} ${item.playerName || ""} ${item.code}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById("historyCount").textContent = `${filtered.length} record(s)`;
+      const tbody = document.getElementById("historyTableBody");
+      const loadMoreEl = document.getElementById("historyLoadMore");
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="sub">No matching claim history.</td></tr>';
+        loadMoreEl.innerHTML = "";
+        return;
+      }
+
+      const visible = filtered.slice(0, historyLimit);
+      tbody.innerHTML = visible
+        .map((h) => {
+          const timeStr = h.claimedAt ? new Date(h.claimedAt).toLocaleString() : "-";
+          const playerDisplay = h.playerName
+            ? `<strong>${esc(h.playerName)}</strong> <span class="sub">(${esc(h.playerId)})</span>`
+            : `<strong>${esc(h.playerId)}</strong>`;
+          return `
+            <tr>
+              <td data-label="Time"><span class="sub">${esc(timeStr)}</span></td>
+              <td data-label="Player">${playerDisplay}</td>
+              <td data-label="Promo Code"><strong>${esc(h.code)}</strong></td>
+              <td data-label="Source"><span class="badge b-info">${esc(h.source || "-")}</span></td>
+              <td data-label="Status">${statusBadge(h)}</td>
+            </tr>`;
         })
         .join("");
+
+      loadMoreEl.innerHTML =
+        filtered.length > historyLimit
+          ? `<button class="secondary lazy-sentinel" data-action="history" onclick="loadMoreHistory()">Load More (${filtered.length - historyLimit} remaining)</button>`
+          : "";
+    }
+
+    let lazyObserver = null;
+    function observeLazySentinels() {
+      if (!("IntersectionObserver" in window)) return;
+      if (lazyObserver) lazyObserver.disconnect();
+      lazyObserver = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const act = entry.target.dataset.action;
+          if (act === "codes") loadMoreCodes();
+          if (act === "history") loadMoreHistory();
+        }
+      });
+      document.querySelectorAll(".lazy-sentinel").forEach((el) => lazyObserver.observe(el));
     }
 
     function updateCountdown() {

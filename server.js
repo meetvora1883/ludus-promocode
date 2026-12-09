@@ -2,16 +2,38 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
-const PORT = Number(process.env.LUDUS_PORT || process.env.PORT) || 3456;
-const DEFAULT_BASE_PATH = normalizeBasePath(process.env.LUDUS_BASE_PATH || process.env.BASE_PATH || "");
-const CHECK_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
-const BASE_REQUEST_DELAY_MS = 350; // Fast delay; auto-backs off if server returns status 9
-const RATE_LIMIT_WAIT_MS = 5000;
-const POCKETGAMER_URL = "https://www.pocketgamer.com/ludus-merge-battle-arena/codes/";
-const LUDUS_APPLY_URL = "https://game.ludus-app.com/site/promocodes/apply";
+// ============================================================================
+// CONFIGURATION (Edit these values or set matching environment variables)
+// ============================================================================
+const CONFIG = {
+  HOST: process.env.LUDUS_HOST || process.env.HOST || "0.0.0.0", // Server IP to bind ("0.0.0.0" = all interfaces)
+  PORT: Number(process.env.LUDUS_PORT || process.env.PORT) || 3456, // Server Port
+  BASE_PATH: process.env.LUDUS_BASE_PATH || process.env.BASE_PATH || "", // e.g. "" or "/ludus"
+  CHECK_INTERVAL_MINUTES: Number(process.env.LUDUS_CHECK_MINUTES) || 10, // Auto-check interval in minutes
+  REQUEST_DELAY_MS: Number(process.env.LUDUS_REQUEST_DELAY_MS) || 350, // Delay between claims (ms)
+  RATE_LIMIT_WAIT_MS: Number(process.env.LUDUS_RATE_LIMIT_WAIT_MS) || 5000, // Wait on status 9 (ms)
+  DISCORD_CHANNEL_ID: process.env.LUDUS_DISCORD_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID || "",
+  DISCORD_BOT_TOKEN: process.env.LUDUS_DISCORD_BOT_TOKEN || process.env.DISCORD_BOT_TOKEN || "",
+  POCKETGAMER_URL: "https://www.pocketgamer.com/ludus-merge-battle-arena/codes/",
+  LUDUS_APPLY_URL: "https://game.ludus-app.com/site/promocodes/apply",
+  DATABASE_DIR: path.join(__dirname, "database"),
+  PUBLIC_DIR: path.join(__dirname, "public"),
+};
+// ============================================================================
 
-const DATA_FILE = path.join(__dirname, "data.json");
-const PUBLIC_DIR = path.join(__dirname, "public");
+const HOST = CONFIG.HOST;
+const PORT = CONFIG.PORT;
+const DEFAULT_BASE_PATH = normalizeBasePath(CONFIG.BASE_PATH);
+const CHECK_INTERVAL_MS = CONFIG.CHECK_INTERVAL_MINUTES * 60 * 1000;
+const BASE_REQUEST_DELAY_MS = CONFIG.REQUEST_DELAY_MS;
+const RATE_LIMIT_WAIT_MS = CONFIG.RATE_LIMIT_WAIT_MS;
+const POCKETGAMER_URL = CONFIG.POCKETGAMER_URL;
+const LUDUS_APPLY_URL = CONFIG.LUDUS_APPLY_URL;
+
+const DATA_DIR = CONFIG.DATABASE_DIR;
+const LEGACY_DATA_FILE = path.join(__dirname, "data.json");
+const DATA_FILE = path.join(DATA_DIR, "data.json");
+const PUBLIC_DIR = CONFIG.PUBLIC_DIR;
 
 function normalizeBasePath(p) {
   const s = String(p || "").trim().replace(/\/+$/, "");
@@ -43,9 +65,10 @@ function defaultData() {
     codes: {}, // { CODE: { code, source, addedAt, reward, globalStatus? } }
     deletedCodes: [], // Codes deleted by user so startup/auto-check won't re-add them
     claims: {}, // { `${playerId}:${code}`: { playerId, code, status, message, updatedAt } }
+    history: [], // [{ id, playerId, playerName, code, status, message, source, claimedAt }]
     discord: {
-      channelId: process.env.LUDUS_DISCORD_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID || "",
-      botToken: process.env.LUDUS_DISCORD_BOT_TOKEN || process.env.DISCORD_BOT_TOKEN || "",
+      channelId: CONFIG.DISCORD_CHANNEL_ID,
+      botToken: CONFIG.DISCORD_BOT_TOKEN,
       lastMessageId: "",
     },
     lastCheckAt: null,
@@ -55,18 +78,28 @@ function defaultData() {
 
 function loadData() {
   try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    // Migrate legacy root data.json -> database/data.json if present
+    if (!fs.existsSync(DATA_FILE) && fs.existsSync(LEGACY_DATA_FILE)) {
+      fs.copyFileSync(LEGACY_DATA_FILE, DATA_FILE);
+    }
     if (fs.existsSync(DATA_FILE)) {
       const raw = fs.readFileSync(DATA_FILE, "utf-8");
       const parsed = JSON.parse(raw);
       return { ...defaultData(), ...parsed };
     }
   } catch (err) {
-    console.error("Failed to load data.json:", err.message);
+    console.error("Failed to load database/data.json:", err.message);
   }
   return defaultData();
 }
 
 function saveData(data) {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
   fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), "utf-8");
 }
 
@@ -260,13 +293,27 @@ async function processPendingClaims() {
 
         const message = formatStatusMessage(status, result?.data);
 
+        const nowIso = new Date().toISOString();
         state.claims[key] = {
           playerId: player.id,
           code,
           status: Number.isNaN(status) ? -1 : status,
           message,
-          updatedAt: new Date().toISOString(),
+          updatedAt: nowIso,
         };
+
+        state.history = state.history || [];
+        state.history.unshift({
+          id: `${nowIso}-${player.id}-${code}`,
+          playerId: player.id,
+          playerName: player.label || "",
+          code,
+          status: Number.isNaN(status) ? -1 : status,
+          message,
+          source: codeObj?.source || "unknown",
+          claimedAt: nowIso,
+        });
+        if (state.history.length > 2000) state.history.length = 2000;
 
         // If code is globally dead (expired/wrong/limit reached/restricted), mark for all players
         if (GLOBAL_DEAD_STATUSES.has(status) && codeObj) {
@@ -279,7 +326,7 @@ async function processPendingClaims() {
                 code,
                 status,
                 message,
-                updatedAt: new Date().toISOString(),
+                updatedAt: nowIso,
               };
             }
           }
@@ -681,6 +728,7 @@ async function handleRequest(req, res, basePath = DEFAULT_BASE_PATH) {
 }
 
 function startLudus(options = {}) {
+  const host = options.host || HOST;
   const port = Number(options.port || PORT);
   const basePath = normalizeBasePath(options.basePath !== undefined ? options.basePath : DEFAULT_BASE_PATH);
   const listen = options.listen !== false;
@@ -696,8 +744,8 @@ function startLudus(options = {}) {
   }
 
   const server = http.createServer((req, res) => handleRequest(req, res, basePath));
-  server.listen(port, () => {
-    addLog("info", `Ludus Promo Auto-Claimer running at http://localhost:${port}${basePath}/`);
+  server.listen(port, host, () => {
+    addLog("info", `Ludus Promo Auto-Claimer running at http://${host === "0.0.0.0" ? "localhost" : host}:${port}${basePath}/`);
     startScheduler();
     runCheckAndClaim("startup");
   });
