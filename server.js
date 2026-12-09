@@ -12,8 +12,8 @@ const CONFIG = {
   CHECK_INTERVAL_MINUTES: Number(process.env.LUDUS_CHECK_MINUTES) || 10, // Auto-check interval in minutes
   REQUEST_DELAY_MS: Number(process.env.LUDUS_REQUEST_DELAY_MS) || 350, // Delay between claims (ms)
   RATE_LIMIT_WAIT_MS: Number(process.env.LUDUS_RATE_LIMIT_WAIT_MS) || 5000, // Wait on status 9 (ms)
-  DISCORD_CHANNEL_ID: process.env.LUDUS_DISCORD_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID || "",
-  DISCORD_BOT_TOKEN: process.env.LUDUS_DISCORD_BOT_TOKEN || process.env.DISCORD_BOT_TOKEN || "",
+  DISCORD_CHANNEL_ID: process.env.LUDUS_DISCORD_CHANNEL_ID || "",
+  DISCORD_BOT_TOKEN: process.env.LUDUS_DISCORD_BOT_TOKEN || "",
   POCKETGAMER_URL: "https://www.pocketgamer.com/ludus-merge-battle-arena/codes/",
   LUDUS_APPLY_URL: "https://game.ludus-app.com/site/promocodes/apply",
   DATABASE_DIR: path.join(__dirname, "database"),
@@ -732,13 +732,24 @@ function startLudus(options = {}) {
   const port = Number(options.port || PORT);
   const basePath = normalizeBasePath(options.basePath !== undefined ? options.basePath : DEFAULT_BASE_PATH);
   const listen = options.listen !== false;
+  const deferStart = options.deferStart === true;
 
-  if (!listen) {
-    addLog("info", `Ludus Promo Auto-Claimer mounted (base path: ${basePath || "/"})`);
+  let backgroundStarted = false;
+  function startBackground() {
+    if (backgroundStarted) return;
+    backgroundStarted = true;
+    addLog("info", `Ludus Promo Auto-Claimer ready (base path: ${basePath || "/"})`);
     startScheduler();
     runCheckAndClaim("startup");
+  }
+
+  if (!listen) {
+    if (!deferStart) {
+      startBackground();
+    }
     return {
       handleRequest: (req, res) => handleRequest(req, res, basePath),
+      startBackground,
       runCheckAndClaim,
     };
   }
@@ -746,10 +757,12 @@ function startLudus(options = {}) {
   const server = http.createServer((req, res) => handleRequest(req, res, basePath));
   server.listen(port, host, () => {
     addLog("info", `Ludus Promo Auto-Claimer running at http://${host === "0.0.0.0" ? "localhost" : host}:${port}${basePath}/`);
-    startScheduler();
-    runCheckAndClaim("startup");
+    if (!deferStart) {
+      startScheduler();
+      runCheckAndClaim("startup");
+    }
   });
-  return { server, handleRequest: (req, res) => handleRequest(req, res, basePath), runCheckAndClaim };
+  return { server, handleRequest: (req, res) => handleRequest(req, res, basePath), startBackground, runCheckAndClaim };
 }
 
 if (require.main === module) {
