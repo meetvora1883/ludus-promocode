@@ -1,0 +1,9 @@
+{
+  "name": "ludus-promocode-autoclaimer",
+  "version": "1.0.0",
+  "description": "Auto-claims Ludus promo codes for multiple Player IDs every 10 minutes and via direct paste.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

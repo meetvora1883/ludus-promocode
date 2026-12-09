@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ludus Promo Code Auto-Claimer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --yellow: #eab308;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container {
+      width: 100%;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: clamp(1.2rem, 2.2vw, 1.65rem); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      min-width: 0;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.08rem; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    input, textarea {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 1rem;
+      width: 100%;
+      min-width: 0;
+    }
+    textarea { min-height: 86px; resize: vertical; font-family: monospace; }
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 14px;
+      min-height: 40px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: #334155; color: var(--text); }
+    button.danger { background: var(--red); color: #fff; padding: 6px 10px; min-height: 32px; font-size: 0.82rem; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .player-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: #0f172a;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .b-ok { background: rgba(34,197,94,0.2); color: #4ade80; }
+    .b-warn { background: rgba(234,179,8,0.2); color: #facc15; }
+    .b-err { background: rgba(239,68,68,0.2); color: #f87171; }
+    .b-info { background: rgba(56,189,248,0.2); color: #7dd3fc; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      word-break: break-word;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .logs {
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      max-height: 280px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 0.82rem;
+    }
+    .log-line { margin-bottom: 4px; word-break: break-word; }
+    .log-success { color: #4ade80; }
+    .log-warn { color: #facc15; }
+    .log-error { color: #f87171; }
+    .log-info { color: #cbd5e1; }
+    .msg { margin-top: 8px; font-size: 0.85rem; min-height: 18px; }
+    .status-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    /* Tablet (640px - 1023px) */
+    @media (min-width: 640px) {
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid > .card:last-child { grid-column: 1 / -1; }
+    }
+
+    /* Laptop (1024px - 1439px) */
+    @media (min-width: 1024px) {
+      .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid > .card:last-child { grid-column: auto; }
+    }
+
+    /* Big Desktop (>= 1440px) */
+    @media (min-width: 1440px) {
+      body { padding: 28px 36px; }
+      .container { max-width: 1640px; }
+      .bottom-grid { grid-template-columns: 1.55fr 1fr; }
+      .logs { max-height: 540px; }
+    }
+
+    /* Mobile (<= 639px) */
+    @media (max-width: 639px) {
+      body { padding: 12px; }
+      .card { padding: 12px; }
+      header { align-items: stretch; }
+      .status-bar { justify-content: space-between; width: 100%; }
+      .status-bar button { flex: 1; }
+      .row > input, .row > button { flex: 1 1 100% !important; }
+      table thead { display: none; }
+      table, tbody, tr, td { display: block; width: 100%; }
+      tbody tr {
+        background: #0f172a;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px;
+        margin-bottom: 10px;
+      }
+      td {
+        border-bottom: none;
+        padding: 4px 0;
+      }
+      td::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 0.72rem;
+        color: var(--muted);
+        text-transform: uppercase;
+        margin-bottom: 2px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Ludus Promo Code Auto-Claimer</h1>
+        <div class="sub">Checks PocketGamer every 10 minutes &amp; auto-claims one-by-one for all Player IDs</div>
+      </div>
+      <div class="status-bar">
+        <span id="timerText" class="badge b-info">Next check: --:--</span>
+        <button id="runNowBtn" onclick="runNow()">Check &amp; Claim Now</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>1. Player IDs (You &amp; Friends)</h2>
+        <div class="row">
+          <input id="playerIdInput" placeholder="Player ID (1-9 digits)" style="flex: 1.2" />
+          <input id="playerLabelInput" placeholder="Name / Label (optional)" style="flex: 1" />
+          <button onclick="addPlayer()">Add ID</button>
+        </div>
+        <div id="playerMsg" class="msg"></div>
+        <div id="playersList" class="list"></div>
+      </div>
+
+      <div class="card">
+        <h2>2. Direct Paste New Promo Codes</h2>
+        <textarea id="codesInput" placeholder="Paste promo codes here (separated by spaces, commas, or new lines)..."></textarea>
+        <div class="row" style="margin-top: 8px; align-items: center;">
+          <button onclick="addCodes()">Add &amp; Auto-Claim</button>
+          <span class="sub">6-12 letters/numbers each</span>
+        </div>
+        <div id="codeMsg" class="msg"></div>
+      </div>
+
+      <div class="card">
+        <h2>3. Discord Channel Auto-Check</h2>
+        <div class="row" style="margin-bottom: 8px;">
+          <input id="discordChannelInput" placeholder="Discord Channel ID (e.g. 123456789012345678)" />
+        </div>
+        <div class="row" style="margin-bottom: 8px;">
+          <input id="discordTokenInput" type="password" placeholder="Discord Bot Token (leave blank to keep saved)" />
+        </div>
+        <div class="row" style="align-items: center;">
+          <button onclick="saveDiscord()">Save Discord</button>
+          <span id="discordStatus" class="sub">Not configured</span>
+        </div>
+        <div id="discordMsg" class="msg"></div>
+      </div>
+    </div>
+
+    <div class="bottom-grid">
+      <div class="card">
+        <div class="row" style="justify-content: space-between; align-items: center; margin-bottom: 12px;">
+          <h2 style="margin: 0;">Promo Codes &amp; Claim Status</h2>
+          <button class="secondary" onclick="clearDeadCodes()">Clear Expired / Invalid</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Source / Reward</th>
+                <th>Player Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="codesTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Activity Log</h2>
+        <div id="logsBox" class="logs"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let latestState = null;
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function statusBadge(claim) {
+      if (!claim) return '<span class="badge b-info">Pending</span>';
+      if (claim.status === 0) return '<span class="badge b-ok">Claimed</span>';
+      if (claim.status === 4) return '<span class="badge b-warn">Already Redeemed</span>';
+      if (claim.status === 9) return '<span class="badge b-warn">Rate Limited (will retry)</span>';
+      return `<span class="badge b-err">${esc(claim.message)}</span>`;
+    }
+
+    async function fetchState() {
+      const res = await fetch("/api/state");
+      latestState = await res.json();
+      render();
+    }
+
+    function render() {
+      if (!latestState) return;
+      const runBtn = document.getElementById("runNowBtn");
+      runBtn.disabled = !!latestState.isRunning;
+      runBtn.textContent = latestState.isRunning ? "Claiming..." : "Check & Claim Now";
+
+      // Players
+      const pList = document.getElementById("playersList");
+      if (latestState.players.length === 0) {
+        pList.innerHTML = '<div class="sub">No Player IDs added yet.</div>';
+      } else {
+        pList.innerHTML = latestState.players
+          .map(
+            (p) => `
+          <div class="player-item">
+            <div>
+              <strong>${esc(p.id)}</strong>
+              ${p.label ? `<span class="sub">(${esc(p.label)})</span>` : ""}
+            </div>
+            <button class="danger" onclick="removePlayer('${esc(p.id)}')">Remove</button>
+          </div>`
+          )
+          .join("");
+      }
+
+      // Codes table
+      const tbody = document.getElementById("codesTableBody");
+      const codeKeys = Object.keys(latestState.codes).sort(
+        (a, b) => (latestState.codes[b].addedAt || "").localeCompare(latestState.codes[a].addedAt || "")
+      );
+      if (codeKeys.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="sub">No codes yet.</td></tr>';
+      } else {
+        tbody.innerHTML = codeKeys
+          .map((code) => {
+            const c = latestState.codes[code];
+            const perPlayer =
+              latestState.players.length === 0
+                ? '<span class="sub">Add a Player ID</span>'
+                : latestState.players
+                    .map((p) => {
+                      const claim = latestState.claims[`${p.id}:${code}`];
+                      const name = p.label ? `${esc(p.label)} (${esc(p.id)})` : esc(p.id);
+                      return `<div style="margin-bottom:4px;">${name}: ${statusBadge(claim)}</div>`;
+                    })
+                    .join("");
+            return `
+              <tr>
+                <td data-label="Code"><strong>${esc(code)}</strong></td>
+                <td data-label="Source / Reward">
+                  <span class="badge b-info">${esc(c.source)}</span>
+                  <div class="sub">${esc(c.reward || "")}</div>
+                </td>
+                <td data-label="Player Status">${perPlayer}</td>
+                <td data-label="Action"><button class="danger" onclick="removeCode('${esc(code)}')">Delete</button></td>
+              </tr>`;
+          })
+          .join("");
+      }
+
+      // Discord status
+      const dcStatus = document.getElementById("discordStatus");
+      const dcChanInput = document.getElementById("discordChannelInput");
+      if (latestState.discord) {
+        if (!dcChanInput.value && latestState.discord.channelId && document.activeElement !== dcChanInput) {
+          dcChanInput.value = latestState.discord.channelId;
+        }
+        dcStatus.textContent =
+          latestState.discord.channelId && latestState.discord.hasToken
+            ? `Active (Channel ${latestState.discord.channelId})`
+            : "Not configured";
+      }
+
+      // Logs
+      const logsBox = document.getElementById("logsBox");
+      logsBox.innerHTML = (latestState.logs || [])
+        .map((l) => {
+          const t = new Date(l.time).toLocaleTimeString();
+          return `<div class="log-line log-${esc(l.level)}">[${esc(t)}] ${esc(l.message)}</div>`;
+        })
+        .join("");
+    }
+
+    function updateCountdown() {
+      const el = document.getElementById("timerText");
+      if (!latestState || !latestState.nextCheckAt) return;
+      if (latestState.isRunning) {
+        el.textContent = "Running now...";
+        return;
+      }
+      const diff = Math.max(0, Math.floor((new Date(latestState.nextCheckAt).getTime() - Date.now()) / 1000));
+      const m = String(Math.floor(diff / 60)).padStart(2, "0");
+      const s = String(diff % 60).padStart(2, "0");
+      el.textContent = `Next check: ${m}:${s}`;
+    }
+
+    async function addPlayer() {
+      const id = document.getElementById("playerIdInput").value.trim();
+      const label = document.getElementById("playerLabelInput").value.trim();
+      const msg = document.getElementById("playerMsg");
+      msg.textContent = "";
+      const res = await fetch("/api/players", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, label }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        msg.style.color = "#f87171";
+        msg.textContent = data.error || "Failed to add Player ID";
+      } else {
+        document.getElementById("playerIdInput").value = "";
+        document.getElementById("playerLabelInput").value = "";
+        msg.style.color = "#4ade80";
+        msg.textContent = "Player ID added!";
+        fetchState();
+      }
+    }
+
+    async function removePlayer(id) {
+      await fetch(`/api/players/${encodeURIComponent(id)}`, { method: "DELETE" });
+      fetchState();
+    }
+
+    async function addCodes() {
+      const codes = document.getElementById("codesInput").value;
+      const msg = document.getElementById("codeMsg");
+      msg.textContent = "";
+      const res = await fetch("/api/codes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ codes }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        msg.style.color = "#f87171";
+        msg.textContent = data.error || "Invalid promo codes";
+      } else {
+        document.getElementById("codesInput").value = "";
+        msg.style.color = "#4ade80";
+        msg.textContent = `Added ${data.valid.length} code(s) (${data.added} new). Claiming...`;
+        fetchState();
+      }
+    }
+
+    async function removeCode(code) {
+      await fetch(`/api/codes/${encodeURIComponent(code)}`, { method: "DELETE" });
+      fetchState();
+    }
+
+    async function clearDeadCodes() {
+      await fetch("/api/codes/clear-dead", { method: "POST" });
+      fetchState();
+    }
+
+    async function runNow() {
+      await fetch("/api/run-now", { method: "POST" });
+      fetchState();
+    }
+
+    async function saveDiscord() {
+      const channelId = document.getElementById("discordChannelInput").value.trim();
+      const botToken = document.getElementById("discordTokenInput").value.trim();
+      const msg = document.getElementById("discordMsg");
+      msg.textContent = "";
+      const res = await fetch("/api/discord", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channelId, botToken }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        msg.style.color = "#f87171";
+        msg.textContent = data.error || "Failed to save Discord settings";
+      } else {
+        document.getElementById("discordTokenInput").value = "";
+        msg.style.color = "#4ade80";
+        msg.textContent = "Discord settings saved! Click 'Check & Claim Now' to test.";
+        fetchState();
+      }
+    }
+
+    fetchState();
+    setInterval(fetchState, 3000);
+    setInterval(updateCountdown, 1000);
+  </script>
+</body>
+</html>
