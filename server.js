@@ -2,7 +2,8 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
-const PORT = Number(process.env.PORT) || 3456;
+const PORT = Number(process.env.LUDUS_PORT || process.env.PORT) || 3456;
+const DEFAULT_BASE_PATH = normalizeBasePath(process.env.LUDUS_BASE_PATH || process.env.BASE_PATH || "");
 const CHECK_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 const BASE_REQUEST_DELAY_MS = 350; // Fast delay; auto-backs off if server returns status 9
 const RATE_LIMIT_WAIT_MS = 5000;
@@ -11,6 +12,12 @@ const LUDUS_APPLY_URL = "https://game.ludus-app.com/site/promocodes/apply";
 
 const DATA_FILE = path.join(__dirname, "data.json");
 const PUBLIC_DIR = path.join(__dirname, "public");
+
+function normalizeBasePath(p) {
+  const s = String(p || "").trim().replace(/\/+$/, "");
+  if (!s || s === "/") return "";
+  return s.startsWith("/") ? s : `/${s}`;
+}
 
 const STATUS_MESSAGES = {
   0: "Claimed! Sent to in-game mailbox",
@@ -37,8 +44,8 @@ function defaultData() {
     deletedCodes: [], // Codes deleted by user so startup/auto-check won't re-add them
     claims: {}, // { `${playerId}:${code}`: { playerId, code, status, message, updatedAt } }
     discord: {
-      channelId: process.env.DISCORD_CHANNEL_ID || "",
-      botToken: process.env.DISCORD_BOT_TOKEN || "",
+      channelId: process.env.LUDUS_DISCORD_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID || "",
+      botToken: process.env.LUDUS_DISCORD_BOT_TOKEN || process.env.DISCORD_BOT_TOKEN || "",
       lastMessageId: "",
     },
     lastCheckAt: null,
@@ -470,9 +477,19 @@ function sendJson(res, statusCode, payload) {
   res.end(JSON.stringify(payload));
 }
 
-const server = http.createServer(async (req, res) => {
-  const urlObj = new URL(req.url, `http://localhost:${PORT}`);
-  const pathname = urlObj.pathname;
+async function handleRequest(req, res, basePath = DEFAULT_BASE_PATH) {
+  const cleanBase = normalizeBasePath(basePath);
+  const urlObj = new URL(req.url, "http://localhost");
+  let pathname = urlObj.pathname;
+
+  // Redirect /ludus -> /ludus/ so relative api/... paths resolve under /ludus/
+  if (cleanBase && pathname === cleanBase) {
+    res.writeHead(302, { Location: `${cleanBase}/${urlObj.search}` });
+    return res.end();
+  }
+  if (cleanBase && pathname.startsWith(`${cleanBase}/`)) {
+    pathname = pathname.slice(cleanBase.length) || "/";
+  }
 
   try {
     if (pathname === "/api/state" && req.method === "GET") {
@@ -661,11 +678,34 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     sendJson(res, 500, { error: err.message });
   }
-});
+}
 
-server.listen(PORT, () => {
-  addLog("info", `Ludus Promo Auto-Claimer running at http://localhost:${PORT}`);
-  startScheduler();
-  // Run initial check on startup
-  runCheckAndClaim("startup");
-});
+function startLudus(options = {}) {
+  const port = Number(options.port || PORT);
+  const basePath = normalizeBasePath(options.basePath !== undefined ? options.basePath : DEFAULT_BASE_PATH);
+  const listen = options.listen !== false;
+
+  if (!listen) {
+    addLog("info", `Ludus Promo Auto-Claimer mounted (base path: ${basePath || "/"})`);
+    startScheduler();
+    runCheckAndClaim("startup");
+    return {
+      handleRequest: (req, res) => handleRequest(req, res, basePath),
+      runCheckAndClaim,
+    };
+  }
+
+  const server = http.createServer((req, res) => handleRequest(req, res, basePath));
+  server.listen(port, () => {
+    addLog("info", `Ludus Promo Auto-Claimer running at http://localhost:${port}${basePath}/`);
+    startScheduler();
+    runCheckAndClaim("startup");
+  });
+  return { server, handleRequest: (req, res) => handleRequest(req, res, basePath), runCheckAndClaim };
+}
+
+if (require.main === module) {
+  startLudus();
+}
+
+module.exports = { startLudus, startScheduler, handleRequest, runCheckAndClaim };

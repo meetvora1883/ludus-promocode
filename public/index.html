@@ -291,7 +291,7 @@
     }
 
     async function fetchState() {
-      const res = await fetch("/api/state");
+      const res = await fetch("api/state");
       latestState = await res.json();
       render();
     }
@@ -397,7 +397,7 @@
       const label = document.getElementById("playerLabelInput").value.trim();
       const msg = document.getElementById("playerMsg");
       msg.textContent = "";
-      const res = await fetch("/api/players", {
+      const res = await fetch("api/players", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, label }),
@@ -416,7 +416,7 @@
     }
 
     async function removePlayer(id) {
-      await fetch(`/api/players/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await fetch(`api/players/${encodeURIComponent(id)}`, { method: "DELETE" });
       fetchState();
     }
 
@@ -424,7 +424,7 @@
       const codes = document.getElementById("codesInput").value;
       const msg = document.getElementById("codeMsg");
       msg.textContent = "";
-      const res = await fetch("/api/codes", {
+      const res = await fetch("api/codes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ codes }),
@@ -442,17 +442,17 @@
     }
 
     async function removeCode(code) {
-      await fetch(`/api/codes/${encodeURIComponent(code)}`, { method: "DELETE" });
+      await fetch(`api/codes/${encodeURIComponent(code)}`, { method: "DELETE" });
       fetchState();
     }
 
     async function clearDeadCodes() {
-      await fetch("/api/codes/clear-dead", { method: "POST" });
+      await fetch("api/codes/clear-dead", { method: "POST" });
       fetchState();
     }
 
     async function runNow() {
-      await fetch("/api/run-now", { method: "POST" });
+      await fetch("api/run-now", { method: "POST" });
       fetchState();
     }
 
@@ -461,7 +461,7 @@
       const botToken = document.getElementById("discordTokenInput").value.trim();
       const msg = document.getElementById("discordMsg");
       msg.textContent = "";
-      const res = await fetch("/api/discord", {
+      const res = await fetch("api/discord", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ channelId, botToken }),
@@ -480,7 +480,7 @@
 
     async function clearDiscord() {
       const msg = document.getElementById("discordMsg");
-      await fetch("/api/discord", {
+      await fetch("api/discord", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clearAll: true }),
