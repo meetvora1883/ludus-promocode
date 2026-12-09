@@ -234,6 +234,7 @@
         </div>
         <div class="row" style="align-items: center;">
           <button onclick="saveDiscord()">Save Discord</button>
+          <button class="secondary" onclick="clearDiscord()">Clear</button>
           <span id="discordStatus" class="sub">Not configured</span>
         </div>
         <div id="discordMsg" class="msg"></div>
@@ -262,7 +263,10 @@
       </div>
 
       <div class="card">
-        <h2>Activity Log</h2>
+        <div class="row" style="justify-content: space-between; align-items: center; margin-bottom: 12px;">
+          <h2 style="margin: 0;">Activity Log</h2>
+          <button id="copyLogsBtn" class="secondary" onclick="copyLogs()">Copy Logs</button>
+        </div>
         <div id="logsBox" class="logs"></div>
       </div>
     </div>
@@ -472,6 +476,60 @@
         msg.textContent = "Discord settings saved! Click 'Check & Claim Now' to test.";
         fetchState();
       }
+    }
+
+    async function clearDiscord() {
+      const msg = document.getElementById("discordMsg");
+      await fetch("/api/discord", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clearAll: true }),
+      });
+      document.getElementById("discordChannelInput").value = "";
+      document.getElementById("discordTokenInput").value = "";
+      msg.style.color = "#94a3b8";
+      msg.textContent = "Discord settings cleared.";
+      fetchState();
+    }
+
+    async function copyLogs() {
+      const btn = document.getElementById("copyLogsBtn");
+      const lines = (latestState?.logs || []).map((l) => {
+        const t = new Date(l.time).toLocaleTimeString();
+        return `[${t}] [${String(l.level || "info").toUpperCase()}] ${l.message}`;
+      });
+      const text = lines.join("\n") || "No logs yet.";
+
+      let ok = false;
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        } catch {}
+      }
+      if (!ok) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "-9999px";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, ta.value.length);
+        try {
+          ok = document.execCommand("copy");
+        } catch {
+          ok = false;
+        }
+        document.body.removeChild(ta);
+      }
+
+      btn.textContent = ok ? "Copied!" : "Copy failed";
+      setTimeout(() => {
+        btn.textContent = "Copy Logs";
+      }, 2000);
     }
 
     fetchState();

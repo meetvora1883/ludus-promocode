@@ -418,6 +418,13 @@ async function runCheckAndClaim(reason = "scheduled") {
       } catch (err) {
         addLog("error", `Discord fetch failed: ${err.message}`);
       }
+    } else if (state.discord && (state.discord.channelId || state.discord.botToken)) {
+      addLog(
+        "warn",
+        `Discord check skipped: missing ${!state.discord.channelId ? "Channel ID" : "Bot Token"}.`
+      );
+    } else {
+      addLog("info", "Discord check skipped (not configured).");
     }
 
     await processPendingClaims();
@@ -487,23 +494,35 @@ const server = http.createServer(async (req, res) => {
       const channelId = String(body.channelId || "").trim();
       const botToken = String(body.botToken || "").trim();
 
-      if (channelId && !/^\d{15,22}$/.test(channelId)) {
-        return sendJson(res, 400, { error: "Channel ID must be a numeric Discord ID." });
+      if (body.clearAll) {
+        state.discord = { channelId: "", botToken: "", lastMessageId: "" };
+        saveData(state);
+        addLog("info", "Cleared Discord settings.");
+        return sendJson(res, 200, { ok: true, cleared: true });
+      }
+
+      if (!channelId) {
+        return sendJson(res, 400, { error: "Please enter a Discord Channel ID." });
+      }
+      if (!/^\d{15,22}$/.test(channelId)) {
+        return sendJson(res, 400, { error: "Channel ID must be a 15-22 digit numeric Discord ID." });
       }
 
       state.discord = state.discord || {};
+      if (!botToken && !state.discord.botToken) {
+        return sendJson(res, 400, { error: "Please enter a Discord Bot Token." });
+      }
+
       const channelChanged = state.discord.channelId !== channelId;
       state.discord.channelId = channelId;
       if (botToken) {
         state.discord.botToken = botToken;
-      } else if (body.clearToken) {
-        state.discord.botToken = "";
       }
       if (channelChanged) {
         state.discord.lastMessageId = "";
       }
       saveData(state);
-      addLog("info", `Updated Discord settings (Channel: ${channelId || "none"}).`);
+      addLog("info", `Saved Discord settings (Channel: ${channelId}).`);
       return sendJson(res, 200, { ok: true });
     }
 
